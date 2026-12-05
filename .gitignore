@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+/data/
+/demo-data/
+/demo-copy/
+/demo-export.csv
