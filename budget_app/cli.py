@@ -3,6 +3,7 @@ from collections.abc import Iterable
 from contextlib import closing
 from itertools import islice
 from pathlib import Path
+from typing import NoReturn
 
 from .decorators import handle_errors, log_execution, measure_execution_time
 from .models import LedgerError, Transaction, check_date, check_month, positive_int
@@ -13,7 +14,7 @@ FIELDS = ("date", "type", "category", "amount", "memo", "tags")
 
 
 class Parser(argparse.ArgumentParser):
-    def error(self, message: str) -> None:
+    def error(self, message: str) -> NoReturn:
         raise LedgerError(message, f"{self.prog} --help로 사용법을 확인하세요.")
 
 

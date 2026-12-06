@@ -1,11 +1,11 @@
 import json
 import os
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import TextIO
+from typing import Any, IO
 
 from .models import LedgerError, Transaction
 
@@ -13,14 +13,14 @@ DEFAULT_CATEGORIES = ("food", "transport", "rent", "salary", "other")
 
 
 @contextmanager
-def atomic_writer(path: Path) -> Iterator[TextIO]:
+def atomic_writer(path: Path) -> Iterator[IO[str]]:
     temporary_path = None
     try:
         with NamedTemporaryFile(
             mode="w", encoding="utf-8", newline="", dir=path.parent, delete=False
         ) as temporary:
             temporary_path = Path(temporary.name)
-            yield temporary
+            yield temporary.file
             temporary.flush()
             os.fsync(temporary.fileno())
         os.replace(temporary_path, path)
@@ -29,7 +29,7 @@ def atomic_writer(path: Path) -> Iterator[TextIO]:
             temporary_path.unlink(missing_ok=True)
 
 
-def read_rows(path: Path) -> Iterator[dict]:
+def read_rows(path: Path) -> Iterator[dict[str, Any]]:
     with path.open(encoding="utf-8") as source:
         for line_number, line in enumerate(source, 1):
             if line.strip():
@@ -42,7 +42,7 @@ def read_rows(path: Path) -> Iterator[dict]:
                 yield row
 
 
-def write_rows(path: Path, rows: Iterable[dict]) -> None:
+def write_rows(path: Path, rows: Iterable[dict[str, Any]]) -> None:
     with atomic_writer(path) as output:
         for row in rows:
             output.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -74,7 +74,7 @@ class LedgerStore:
         finally:
             lock.rmdir()
 
-    def transactions(self) -> Iterator[Transaction]:
+    def transactions(self) -> Generator[Transaction, None, None]:
         for row in read_rows(self.transactions_path):
             yield Transaction(**row)
 

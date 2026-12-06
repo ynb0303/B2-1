@@ -259,12 +259,12 @@ BUDGET_APP_TRACE=1 python -m budget_app --data-dir demo-data list
 | --- | --- |
 | `positive_int` | 검증된 양의 정수 `int` |
 | `Ledger.add`, `Ledger.find` | 저장하거나 조회한 `Transaction` 한 건 |
-| `Ledger.matching`, `Ledger.without` | 조건에 맞거나 지정 ID가 제외된 `Iterator[Transaction]` |
+| `Ledger.matching`, `Ledger.without` | 조건에 맞거나 지정 ID가 제외된 `Generator[Transaction, None, None]` |
 | `Ledger.summary` | `tuple[int, int, dict[str, int]]` 순서대로 수입 합계, 지출 합계, 카테고리별 지출 |
 | `Ledger.import_csv`, `Ledger.export_csv` | 처리한 거래 수 `int` |
 | `Ledger.insert`, `update`, `delete`, `add_category`, `remove_category` | 작업을 완료하면 `None` 반환 |
 
-타입 힌트는 호출 규약을 표시합니다. 날짜, 금액, 거래 유형 등이 실제 조건을 만족하는지는 입력 검증 코드가 확인합니다.
+타입 힌트는 호출 규약을 표시합니다. 날짜, 금액, 거래 유형 등이 실제 조건을 만족하는지는 입력 검증 코드가 확인합니다. `mypy --strict budget_app examples/profile_streaming.py`로 코드의 타입을 검사할 수 있습니다. 예를 들어 `mypy -c 'from budget_app.models import positive_int; amount: str = positive_int("9000")'`는 함수가 반환한 정수를 문자열 변수에 대입한 오류를 잡습니다. mypy는 개발용 검사 도구입니다.
 
 ### 14. JSONL과 CSV의 선택 근거
 
@@ -292,6 +292,6 @@ BUDGET_APP_TRACE=1 python -m budget_app --data-dir demo-data list
 
 ### 16. CSV 일괄 반영과 부분 허용 옵션 설계
 
-현재는 행을 모두 검증한 뒤 한 번에 저장합니다. 값 검증이 실패한 경우 CSV 행 번호, 원인, 해결 힌트를 표시합니다. CSV 자체를 파싱할 수 없거나 저장이 실패해도 가져오기 중이던 거래가 일부 저장되지 않습니다.
+현재는 행을 모두 검증한 뒤 한 번에 저장합니다. 값 검증이 실패한 경우 CSV 행 번호, 원인, 해결 힌트를 표시합니다. [깨진 CSV 예제](examples/invalid-transactions.csv)는 정상 행 다음에 닫히지 않은 따옴표가 있는 파일입니다. 가져오면 읽다가 멈춘 행 위치와 수정 힌트를 출력하고 코드 1을 반환합니다. 여러 줄짜리 필드에서는 표시된 위치가 읽기 중단 지점입니다. CSV 자체를 파싱할 수 없거나 저장이 실패해도 가져오기 중이던 거래가 일부 저장되지 않습니다.
 
 부분 반영이 필요한 경우에는 향후 `--allow-partial --error-report 실패.csv` 형태로 명시적으로 선택할 수 있습니다. 유효한 행은 검증을 마친 뒤 한 번에 저장하고, 실패 리포트는 `line,field,message,hint` 네 열에 원본 행 번호와 사유를 기록합니다. 예를 들어 `3,amount,양의 정수가 필요합니다.,1 이상의 정수를 입력하세요.`입니다. 헤더 오류나 이후 행 경계를 신뢰할 수 없는 파싱 오류, 저장 오류는 전체 중단으로 처리하는 설계입니다. 부분 반영 모드에서는 성공·실패 건수를 별도로 표시하고, 실패 행이 있으면 자동화가 감지할 수 있도록 전용 종료 코드 2를 사용하는 방안을 제안합니다.

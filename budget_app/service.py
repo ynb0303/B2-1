@@ -1,5 +1,5 @@
 import csv
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import closing
 from heapq import merge
 from pathlib import Path
@@ -23,7 +23,7 @@ class Ledger:
         self.insert([item], self.store.transactions())
         return item
 
-    def insert(self, items: list[Transaction], existing: Iterator[Transaction]) -> None:
+    def insert(self, items: list[Transaction], existing: Generator[Transaction, None, None]) -> None:
         # 날짜가 같은 경우 새 거래를 먼저 기록한다.
         items.sort(key=transaction_date, reverse=True)
         with closing(existing):
@@ -32,7 +32,7 @@ class Ledger:
     def matching(
         self, start: str = "", end: str = "", month: str = "",
         category: str = "", kind: str = "", query: str = "", tag: str = "",
-    ) -> Iterator[Transaction]:
+    ) -> Generator[Transaction, None, None]:
         with closing(self.store.transactions()) as transactions:
             for item in transactions:
                 if start and item.date < start or end and item.date > end:
@@ -54,7 +54,7 @@ class Ledger:
                     return item
         raise LedgerError(f"거래 ID를 찾을 수 없습니다: {transaction_id}", "list에서 ID를 확인하세요.")
 
-    def without(self, transaction_id: str) -> Iterator[Transaction]:
+    def without(self, transaction_id: str) -> Generator[Transaction, None, None]:
         with closing(self.store.transactions()) as transactions:
             for item in transactions:
                 if item.id != transaction_id:
@@ -104,17 +104,26 @@ class Ledger:
         categories = self.store.categories()
         items = []
         with path.open(encoding="utf-8-sig", newline="") as source:
-            reader = csv.DictReader(source, strict=True)
-            headers = reader.fieldnames or []
-            if not set(CSV_COLUMNS[:4]).issubset(headers) or len(set(headers)) != len(headers):
-                raise LedgerError("CSV 헤더가 올바르지 않습니다.", "date,type,category,amount 열을 한 번씩 넣으세요.")
-            for row in reader:
-                try:
-                    if None in row or None in row.values():
-                        raise LedgerError("열 개수가 헤더와 다릅니다.", "쉼표가 있는 값은 큰따옴표로 감싸세요.")
-                    items.append(Transaction.from_input(row, categories))
-                except LedgerError as error:
-                    raise LedgerError(f"CSV {reader.line_num}행: {error}", error.hint) from error
+            reader = csv.reader(source, strict=True)
+            try:
+                headers = next(reader, [])
+                if not set(CSV_COLUMNS[:4]).issubset(headers) or len(set(headers)) != len(headers):
+                    raise LedgerError("CSV 헤더가 올바르지 않습니다.", "date,type,category,amount 열을 한 번씩 넣으세요.")
+                for values in reader:
+                    if not values:
+                        continue
+                    try:
+                        if len(values) != len(headers):
+                            raise LedgerError("열 개수가 헤더와 다릅니다.", "쉼표가 있는 값은 큰따옴표로 감싸세요.")
+                        row = dict(zip(headers, values))
+                        items.append(Transaction.from_input(row, categories))
+                    except LedgerError as error:
+                        raise LedgerError(f"CSV {reader.line_num}행: {error}", error.hint) from error
+            except csv.Error as error:
+                raise LedgerError(
+                    f"CSV {reader.line_num}행까지 읽는 중 형식 오류가 발생했습니다: {error}",
+                    "쉼표와 큰따옴표를 확인한 뒤 파일 전체를 다시 가져오세요.",
+                ) from error
         if items:
             self.insert(items, self.store.transactions())
         return len(items)
