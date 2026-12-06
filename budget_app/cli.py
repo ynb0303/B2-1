@@ -1,12 +1,10 @@
 import argparse
-import csv
-import sys
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from contextlib import closing
-from functools import wraps
 from itertools import islice
 from pathlib import Path
 
+from .decorators import handle_errors, log_execution, measure_execution_time
 from .models import LedgerError, Transaction, check_date, check_month, positive_int
 from .service import Ledger
 from .storage import LedgerStore
@@ -17,22 +15,6 @@ FIELDS = ("date", "type", "category", "amount", "memo", "tags")
 class Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         raise LedgerError(message, f"{self.prog} --help로 사용법을 확인하세요.")
-
-
-def handle_errors(command: Callable[[], int]) -> Callable[[], int]:
-    @wraps(command)
-    def run() -> int:
-        try:
-            return command()
-        except LedgerError as error:
-            print(f"[오류] {error}\n[힌트] {error.hint}", file=sys.stderr)
-        except (OSError, csv.Error, UnicodeError, KeyError, TypeError, ValueError) as error:
-            print(f"[오류] {error}\n[힌트] 파일 경로, 접근 권한, 저장 형식을 확인하세요.", file=sys.stderr)
-        except (EOFError, KeyboardInterrupt):
-            print("\n[오류] 입력이 중단되었습니다.\n[힌트] 명령을 다시 실행하세요.", file=sys.stderr)
-        return 1
-
-    return run
 
 
 def build_parser() -> Parser:
@@ -211,6 +193,8 @@ def run_command(ledger: Ledger, args: argparse.Namespace) -> None:
         print(f"[완료] {args.out}에 거래 {count}건 저장")
 
 
+@log_execution
+@measure_execution_time
 @handle_errors
 def main() -> int:
     args = build_parser().parse_args()
